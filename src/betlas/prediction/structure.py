@@ -144,7 +144,7 @@ def measured_structure(
             "secondary_structure_source": "DSSP",
             "dssp_version": annotation["dssp_version"],
             "annotation_scope": "full_model"
-            if task == "barrel-strands"
+            if annotation_input == selected
             else "selected_domain_or_chain",
             "warnings": list(geometry.warnings),
         }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,7 @@ from typing import Any
 import numpy as np
 from scipy.special import expit, softmax
 
-from .checkpoints import CheckpointError
+from .checkpoints import CATH_TASKS, CheckpointError
 
 CHECKPOINT_SCHEMA = "betlas.predictor.v1"
 
@@ -34,12 +35,15 @@ def load_model(path: str | Path, task: str) -> dict[str, Any]:
     ):
         raise CheckpointError("Checkpoint feature columns must be a nonempty unique list")
     classes = model.get("classes", [])
-    if (
-        not isinstance(classes, list)
-        or len(classes) < 2
-        or not all(isinstance(c, int) and not isinstance(c, bool) for c in classes)
-        or len(set(classes)) != len(classes)
-    ):
+    if task in CATH_TASKS:
+        pattern = r"2\.\d+" if task == "architecture" else r"2\.\d+\.\d+"
+        if not isinstance(classes, list) or not all(
+            isinstance(c, str) and re.fullmatch(pattern, c) for c in classes
+        ):
+            raise CheckpointError(f"Expected CATH {task} codes as strings")
+    elif not isinstance(classes, list) or not all(type(c) is int for c in classes):
+        raise CheckpointError("Expected integer checkpoint classes")
+    if len(classes) < 2 or len(set(classes)) != len(classes):
         raise CheckpointError("Checkpoint classes must be distinct")
     if not isinstance(model.get("model"), dict) or model["model"].get("kind") not in (
         "logistic",
@@ -128,13 +132,30 @@ def probabilities(
 
 
 def evaluate(checkpoint: Mapping[str, Any], features: Mapping[str, Any]) -> dict[str, Any]:
+    task, classes = checkpoint["task"], checkpoint["classes"]
     schema = features.get("feature_schema")
     if schema is not None and schema != checkpoint["feature_schema"]:
         raise ValueError("Feature schema differs from the selected checkpoint")
+    if task in CATH_TASKS:
+        # CATH classifiers were fitted only on successfully measured beta domains.
+        strands = features.get("betlas_beta_strand_count")
+        if (
+            features.get("feature_status", "ok") != "ok"
+            or str(features.get("betlas_parse_ok", 1)).lower() not in ("1", "1.0", "true")
+            or ("betlas_beta_strand_count" in features and (strands is None or not float(strands) > 0))
+        ):
+            return {
+                "task": task,
+                "status": "unavailable",
+                "prediction": None,
+                "probability": None,
+                "probabilities": {},
+                "feature_schema": checkpoint["feature_schema"],
+                "checkpoint_release": checkpoint["release"],
+            }
     probs, unavailable = probabilities(checkpoint, features)
     if len(unavailable) == len(checkpoint["feature_columns"]):
         raise ValueError("All descriptor measurements are unavailable")
-    task, classes = checkpoint["task"], checkpoint["classes"]
     if task in ("solenoid", "barrel"):
         if classes != [0, 1]:
             raise CheckpointError("Recognition checkpoints require ordered classes [0, 1]")
@@ -143,7 +164,7 @@ def evaluate(checkpoint: Mapping[str, Any], features: Mapping[str, Any]) -> dict
             raise CheckpointError("Recognition threshold must be between zero and one")
         label = int(probs[1] >= threshold)
     else:
-        label = int(classes[int(np.argmax(probs))])
+        label = classes[int(np.argmax(probs))]
     result = {
         "task": task,
         "status": "ok",
@@ -156,6 +177,8 @@ def evaluate(checkpoint: Mapping[str, Any], features: Mapping[str, Any]) -> dict
     }
     if task == "barrel-strands":
         result.update(strand_count=label, probability=float(np.max(probs)))
+    elif task in CATH_TASKS:
+        result.update(probability=float(np.max(probs)))
     else:
         result.update(
             {

@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use Betlas in your research, please cite the paper below."
+type: software
+title: Betlas
+authors:
+  - family-names: Zhong
+    given-names: Shuyu
+    orcid: "https://orcid.org/0009-0000-6218-1271"
+version: "1.1.1"
+date-released: "2026-12-17"
+repository-code: "https://github.com/GeraltZeroZhong/Betlas"
+license: MIT
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Zhong
+      given-names: Shuyu
+      orcid: "https://orcid.org/0009-0000-6218-1271"
+  title: "Interpretable geometric grammar reveals β-fold boundaries and architectural signatures"
+  journal: PLOS Computational Biology
+  year: 2026
+  month: 12
+  volume: 22
+  issue: 12
+  start: e1015019
+  doi: "10.1371/journal.pcbi.1015019"
