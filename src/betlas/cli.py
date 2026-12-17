@@ -39,6 +39,7 @@ from .grammars import get_grammar, list_grammars
 from .io.cath import build_cath_dataset, domain_from_row
 from .io.mmcif import inspect_mmcif_chains, is_mmcif_path
 from .io.rcsb import download_mmcifs, mmcif_path_for
+from .prediction.checkpoints import TASKS
 from .provenance import build_run_manifest, file_state, write_json
 from .readouts import list_readouts, run_readout
 from .slicing import SliceConfig, slice_mmcif, summarize_slices
@@ -851,13 +852,16 @@ def predict_command(args: argparse.Namespace) -> None:
                 dssp_binary=args.dssp_binary, model_id=args.model_id,
                 residue_ranges=args.residue_ranges, **options)]
     else:
-        table = pd.read_csv(_require_file(args.features, label="feature CSV"), dtype={"record_id": str, "chain_id": str})
+        identifiers = ("record_id", "domain_id", "chain_id")
+        table = pd.read_csv(
+            _require_file(args.features, label="feature CSV"), dtype=dict.fromkeys(identifiers, str)
+        )
         if table.empty:
             raise ValueError("Feature CSV contains no records")
         rows = []
         for record in table.to_dict(orient="records"):
             result = predict_features(args.task, record, **options)
-            rows.append({**{key: record[key] for key in ("record_id", "chain_id") if key in record}, **result})
+            rows.append({**{key: record[key] for key in identifiers if key in record}, **result})
     output = pd.DataFrame(rows)
     if args.out and not _is_stdout_path(args.out):
         target = Path(args.out)
@@ -871,13 +875,13 @@ def predict_command(args: argparse.Namespace) -> None:
 
 
 def checkpoints_command(args: argparse.Namespace) -> None:
-    """Inspect or install the three version-pinned model checkpoints."""
+    """Inspect or install the version-pinned model checkpoints."""
     from .prediction import install_checkpoint, list_checkpoints
 
     if args.checkpoint_command == "list":
-        print(json.dumps(list_checkpoints(), indent=2))
+        print(json.dumps(list_checkpoints(cache_dir=args.cache_dir), indent=2))
         return
-    tasks = ("solenoid", "barrel", "barrel-strands") if args.task == "all" else (args.task,)
+    tasks = TASKS if args.task == "all" else (args.task,)
     for task in tasks:
         path = install_checkpoint(task, cache_dir=args.cache_dir, base_url=args.base_url)
         print(f"{task}\t{path}")
@@ -1158,9 +1162,11 @@ def main(argv: list[str] | None = None) -> None:
         readout_parser.add_argument("readout_args", nargs=argparse.REMAINDER)
         readout_parser.set_defaults(func=readout_command, readout_name=spec.name)
 
-    predict = sub.add_parser("predict", help="Recognise solenoids or barrels, or count barrel-wall strands.")
+    predict = sub.add_parser("predict", help="Classify CATH domains, recognise solenoids or barrels, or count barrel-wall strands.")
     predict_sub = predict.add_subparsers(dest="task", required=True)
     for task, summary in (
+        ("architecture", "Predict the CATH architecture of a Mainly Beta domain."),
+        ("topology", "Predict the CATH topology of a Mainly Beta domain."),
         ("solenoid", "Recognise solenoid architecture from 136 geometric descriptors."),
         ("barrel", "Recognise a geometric beta barrel from 136 descriptors."),
         ("barrel-strands", "Count barrel-wall strands using 136 descriptors and 16 radial measurements."),
@@ -1171,7 +1177,7 @@ def main(argv: list[str] | None = None) -> None:
         source.add_argument("--features", help="CSV with current descriptors; counting also requires 16 radial measurements.")
         task_parser.add_argument("--chain", help="Author chain identifier; required with --structure.")
         task_parser.add_argument("--model-id", type=int, default=0, help="Zero-based structure model index.")
-        task_parser.add_argument("--residue-ranges", default="", help="Author residue ranges for a solenoid domain, for example 10-180:A.")
+        task_parser.add_argument("--residue-ranges", default="", help="Author residue ranges for architecture, topology or solenoid prediction, e.g. 10-180:A.")
         task_parser.add_argument("--dssp-binary", default="mkdssp", help="DSSP executable for structure annotation.")
         task_parser.add_argument("--checkpoint", help="Local task checkpoint JSON; otherwise install the released checkpoint on first use.")
         task_parser.add_argument("--cache-dir", help="Checkpoint cache directory.")
@@ -1185,9 +1191,10 @@ def main(argv: list[str] | None = None) -> None:
     checkpoints = sub.add_parser("checkpoints", help="List or install released model checkpoints.")
     checkpoint_sub = checkpoints.add_subparsers(dest="checkpoint_command", required=True)
     checkpoint_list = checkpoint_sub.add_parser("list", help="Show checkpoint versions and integrity metadata.")
+    checkpoint_list.add_argument("--cache-dir", help="Checkpoint cache directory.")
     checkpoint_list.set_defaults(func=checkpoints_command)
     checkpoint_install = checkpoint_sub.add_parser("install", help="Download and verify checkpoints into the cache.")
-    checkpoint_install.add_argument("task", choices=["all", "solenoid", "barrel", "barrel-strands"])
+    checkpoint_install.add_argument("task", choices=["all", *TASKS])
     checkpoint_install.add_argument("--cache-dir", help="Checkpoint cache directory.")
     checkpoint_install.add_argument("--base-url", help="Release mirror URL or local checkpoint directory.")
     checkpoint_install.set_defaults(func=checkpoints_command)

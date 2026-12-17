@@ -1,4 +1,4 @@
-"""Checkpoint-backed solenoid, barrel and barrel-wall strand prediction."""
+"""Checkpoint-backed domain and chain predictions."""
 
 from __future__ import annotations
 
@@ -112,9 +112,9 @@ def predict_structure(
     from .structure import layer_radial_features, measured_structure
 
     _task(task)
-    if residue_ranges and task != "solenoid":
+    if residue_ranges and task in ("barrel", "barrel-strands"):
         raise ValueError(
-            "Residue ranges are supported for solenoid domains; barrel tasks use the complete chain"
+            "Barrel tasks use the complete chain. Residue ranges apply to domain predictions only."
         )
     barrel = None
     if task == "barrel-strands" and not assume_barrel:

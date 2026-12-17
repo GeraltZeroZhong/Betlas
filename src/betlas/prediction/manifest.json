@@ -1,20 +1,30 @@
 {
-  "release": "v1.1.0",
+  "release": "v1.1.1",
   "checkpoints": {
     "solenoid": {
-      "filename": "betlas-solenoid-v1.1.0.json",
-      "byte_size": 20013,
-      "sha256": "5efe0001a82fe14e2dc6a6f55bb465e0a289bf56d3b96d903ca3e251aefc3aa8"
+      "filename": "betlas-solenoid-v1.1.1.json",
+      "byte_size": 15017,
+      "sha256": "5f5153e8c4414be9f5e90056c4315cdbd7a8fa90ac5514ff762f42ced9775714"
     },
     "barrel": {
-      "filename": "betlas-barrel-v1.1.0.json",
-      "byte_size": 19951,
-      "sha256": "c001f608b27ba6357a53ea64f34160f8f6521b06b8ee126f801b4399e69e2642"
+      "filename": "betlas-barrel-v1.1.1.json",
+      "byte_size": 14955,
+      "sha256": "04814dcb7aabf716d03ad8ec6d1a1e1cf9102ac411d1b074657004b44670b718"
     },
     "barrel-strands": {
-      "filename": "betlas-barrel-strands-v1.1.0.json",
-      "byte_size": 6499087,
-      "sha256": "f50e9ae444653bcd7c05ea8f4ea4b28f724dff4220700b37375bded191da99b3"
+      "filename": "betlas-barrel-strands-v1.1.1.json",
+      "byte_size": 2816285,
+      "sha256": "1017cc9bcca4fcab029f7fb7d4682dcb67da1b5508302e9fc4def91de530c22c"
+    },
+    "architecture": {
+      "filename": "betlas-architecture-v1.1.1.json",
+      "byte_size": 67837,
+      "sha256": "9ad4f2f01f3b0d33ce86ae096dca49d60593f4b8fa5ba0e0a035760e1a443c2d"
+    },
+    "topology": {
+      "filename": "betlas-topology-v1.1.1.json",
+      "byte_size": 666153,
+      "sha256": "a0d6088fafb9d88699bb85591c5215fbb87fad2c03ea35247770d45726e486e7"
     }
   }
 }

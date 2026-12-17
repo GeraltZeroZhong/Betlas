@@ -16,6 +16,8 @@ def test_public_cli_commands_provide_help(capsys) -> None:
         ["assets", "check-esmc", "--help"],
         ["readout", "beta-barrel-detection", "--help"],
         ["readout", "beta-barrel-staves", "--help"],
+        ["predict", "architecture", "--help"],
+        ["predict", "topology", "--help"],
         ["predict", "solenoid", "--help"],
         ["predict", "barrel", "--help"],
         ["predict", "barrel-strands", "--help"],

@@ -14,8 +14,10 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-RELEASE = "v1.1.0"
-TASKS = ("solenoid", "barrel", "barrel-strands")
+_RELEASE_MANIFEST = json.loads(files(__package__).joinpath("manifest.json").read_text())
+RELEASE = _RELEASE_MANIFEST["release"]
+TASKS = tuple(_RELEASE_MANIFEST["checkpoints"])
+CATH_TASKS = ("architecture", "topology")
 DEFAULT_BASE_URL = f"https://github.com/GeraltZeroZhong/Betlas/releases/download/{RELEASE}"
 
 
@@ -30,8 +32,7 @@ def _task(task: str) -> str:
 
 
 def _manifest() -> dict[str, dict[str, Any]]:
-    payload = json.loads(files(__package__).joinpath("manifest.json").read_text())
-    return payload["checkpoints"]
+    return _RELEASE_MANIFEST["checkpoints"]
 
 
 def _cache(cache_dir: str | Path | None) -> Path:
@@ -50,7 +51,7 @@ def _verified(path: Path, entry: dict[str, Any]) -> bool:
 
 
 def list_checkpoints(*, cache_dir: str | Path | None = None) -> list[dict[str, Any]]:
-    """Describe the three release models and verified local availability."""
+    """Describe the release models and verified local availability."""
     manifest = _manifest()
     return [
         {

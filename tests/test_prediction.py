@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -58,6 +59,78 @@ def test_logistic_imputation_matches_hand_calculated_logit():
 def test_no_beta_parse_flag_does_not_invalidate_finite_recognition_measurements():
     result = evaluate(logistic(), {"x": 0.0, "y": 0.0, "betlas_parse_ok": 0})
     assert result["status"] == "ok"
+
+
+@pytest.mark.parametrize(
+    "task,codes",
+    [
+        ("architecture", ["2.10", "2.100", "2.20"]),
+        ("topology", ["2.10.10", "2.10.100", "2.20.10"]),
+    ],
+)
+def test_cath_domain_predictions_preserve_codes_and_row_status(tmp_path, task, codes):
+    from betlas import cli
+
+    model = logistic(task)
+    model["classes"] = codes
+    model["feature_columns"] = ["betlas_beta_strand_count", "y"]
+    model["model"].update(coef=[[0, 0], [1, 0], [0, 1]], intercept=[0, 0, 0])
+    path = save_model(tmp_path, model)
+    row = {"betlas_beta_strand_count": 5, "y": None}
+    result = predict_features(task, row, checkpoint=path, allow_download=False)
+    assert result["prediction"] == codes[1]
+    assert list(result["probabilities"]) == codes
+    assert result["probability"] == pytest.approx(np.exp(2) / (np.exp(2) + 2))
+    assert result["imputed_features"] == ["y"]
+    assert "is_barrel" not in result
+    for invalid in (
+        {"betlas_parse_ok": 0}, {"feature_status": "mapping_failed"},
+        {"betlas_beta_strand_count": np.nan},
+    ):
+        assert evaluate(model, {**row, **invalid})["status"] == "unavailable"
+
+    features = tmp_path / "input.csv"
+    features.write_text("domain_id,betlas_beta_strand_count,y\n001,0,1\n002,5,1\n")
+    for extension in ("json", "csv"):
+        out = tmp_path / f"result.{extension}"
+        cli.main(["predict", task, "--features", str(features), "--checkpoint", str(path),
+                  "--offline", "--out", str(out)])
+        if extension == "json":
+            records = json.loads(out.read_text())
+            assert records[0]["prediction"] is None
+        else:
+            records = list(csv.DictReader(out.read_text().splitlines()))
+        assert records[0]["status"] == "unavailable"
+        assert records[1]["domain_id"] == "002"
+        assert records[1]["prediction"] == codes[1]
+
+    model["classes"] = [2.1, 2.2, 2.3]
+    with pytest.raises(CheckpointError, match="codes as strings"):
+        predict_features(task, row, checkpoint=save_model(tmp_path, model))
+
+
+def test_install_all_matches_predict_tasks(tmp_path, monkeypatch, capsys):
+    from betlas import cli
+
+    tasks = {"architecture", "topology", "solenoid", "barrel", "barrel-strands"}
+    assert set(checkpoints.TASKS) == tasks
+    mirror = tmp_path / "mirror"
+    mirror.mkdir()
+    entries = {}
+    for task in tasks:
+        content = task.encode()
+        (mirror / task).write_bytes(content)
+        entries[task] = {
+            "filename": task, "byte_size": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+        }
+    monkeypatch.setattr(checkpoints, "_manifest", lambda: entries)
+    cache = tmp_path / "cache"
+    cli.main(["checkpoints", "install", "all", "--base-url", str(mirror), "--cache-dir", str(cache)])
+    capsys.readouterr()
+    cli.main(["checkpoints", "list", "--cache-dir", str(cache)])
+    records = json.loads(capsys.readouterr().out)
+    assert {item["task"] for item in records if item["installed"]} == tasks
 
 
 def test_numerical_symmetric_tree_float32_and_split_order():
@@ -179,6 +252,8 @@ def _two_chain_fixture(path):
         ("solenoid", "1-14:A", {"A"}, 8),
         ("barrel", "", {"A"}, 16),
         ("barrel-strands", "", {"A", "B"}, 32),
+        ("architecture", "1-14:A", {"A", "B"}, 32),
+        ("topology", "1-14:A", {"A", "B"}, 32),
     ],
 )
 def test_annotation_context_matches_task_training(
@@ -207,6 +282,9 @@ def test_annotation_context_matches_task_training(
     ):
         assert features["betlas_beta_strand_count"] == 0
         assert meta["chain_id"] == "A"
+        if task in ("architecture", "topology"):
+            assert meta["residue_count"] == 8
+            assert meta["annotation_scope"] == "full_model"
     assert inspected == [(expected_chains, expected_count)]
 
 
